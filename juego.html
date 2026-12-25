@@ -79,7 +79,7 @@ svg{display:block}
 #barra button{min-width:44px;height:44px;padding:0 12px;border-radius:10px;background:#ffffff1f;font-weight:600}
 #barra button[aria-pressed=false]{text-decoration:line-through}
 #zona{display:grid;gap:12px;width:min(1240px,100%);margin:auto;padding:12px 12px 40px}
-#canto{display:flex;gap:12px;align-items:stretch;min-height:128px}
+#canto{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;min-height:128px}
 #ahora{width:104px;flex:none}
 #antes{width:62px;flex:none;align-self:flex-end}
 #antes .carta b{font-size:9px}#antes .carta i{display:none}
@@ -91,6 +91,7 @@ svg{display:block}
 #dicho strong{font:400 clamp(19px,5.6vw,30px)/1.05 var(--slab);color:var(--sol)}
 #dicho span{font-size:15px;line-height:1.25}
 #tiempo{height:7px;border-radius:4px;background:#ffffff33;overflow:hidden}#tiempo div{height:100%;background:var(--sol);transform-origin:left;width:100%}
+#tiro{flex:0 0 100%;order:4}#tiro:empty{display:none}#tiro .b{width:100%;min-height:58px;font:400 20px/1 var(--slab)}
 #tabla{background:var(--papel);padding:8px;border-radius:12px;box-shadow:0 7px 0 var(--rosa2);color:var(--ink)}
 #cab{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 2px 7px;font-weight:700}
 #elige{display:flex;gap:6px}#elige .b{padding:6px 14px}
@@ -142,6 +143,7 @@ svg{display:block}
       <div id="ahora"></div>
       <div id="dicho"><strong id="dnom"></strong><span id="dtxt" aria-live="polite"></span><div id="tiempo"><div></div></div><span id="dcta"></span></div>
       <div id="antes"></div>
+      <div id="tiro"></div>
     </div>
     <div id="tabla">
       <div id="cab"><span id="cnum"></span><div id="elige"><button class="b mini alt" data-c="-1" aria-label="Cartilla anterior">‹</button><button class="b mini" data-c="0">Al azar</button><button class="b mini alt" data-c="1" aria-label="Cartilla siguiente">›</button></div></div>
@@ -251,7 +253,7 @@ const art=i=>drawn[i]||(drawn[i]=`<svg viewBox="0 0 80 84" aria-hidden="true" pr
 const SERVIDORES=window.LOTERIA_SERVIDORES||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt','wss://public:public@public.cloud.shiftr.io:443','wss://test.mosquitto.org:8081/mqtt'];
 const RAIZ='loteria-corre-y-se-va/v1/', MAX=10, CARTILLAS=60;
 const MODOS={trad:['Tradicional','línea, diagonal, esquinas o cuadrito'],linea:['Línea','horizontal o vertical'],esq:['4 esquinas','las cuatro esquinas'],llena:['Tabla llena','las 16 cartas']};
-const RITMO=[[4,'Rápido'],[6,'Normal'],[9,'Lento'],[0,'Manual']];
+const RITMO=[[0,'Yo las tiro'],[9,'Solas, lento'],[6,'Solas, normal'],[4,'Solas, rápido']];
 
 const $=i=>document.getElementById(i), now=()=>Date.now();
 const esc=t=>String(t).replace(/[&<>"']/g,m=>'&#'+m.charCodeAt(0)+';');
@@ -274,12 +276,12 @@ let yo=ls.get('yo'); if(!/^[0-9a-f]{16}$/.test(yo||'')){yo=uid();ls.set('yo',yo)
 let pin='',nombre='',S=null,red=null,solo=false,marcas=[],mRonda=-1,mCart=-1,voz=ls.get('voz')!==false;
 let sigue=0,ultimoVivo=0,entro=0,eco=0,visto={},cierra=0,reloj=0,bloqueo=null,ultTick=now(),pasoEn=0;
 const soyAnf=()=>S&&S.host===yo;
-const nueva=()=>({v:1,ep:1,sq:0,host:yo,ts:0,st:'lobby',modo:'trad',seg:6,falta:0,mazo:[],pos:0,j:{},ron:0,hist:[],gan:[]});
+const nueva=()=>({v:1,ep:1,sq:0,host:yo,due:yo,ts:0,st:'lobby',modo:'trad',seg:0,falta:0,mazo:[],pos:0,j:{},ron:0,hist:[],gan:[]});
 
 // Todo lo que llega de la red es ajeno: se valida antes de usarse.
 const ent=(x,a,b)=>Number.isInteger(x)&&x>=a&&x<=b, txt=(x,n)=>typeof x==='string'&&x.length<=n;
 function sano(s){try{
-  if(s.v!==1||!ent(s.ep,1,1e6)||!ent(s.sq,0,1e9)||!(s.host===null||txt(s.host,16))||!['lobby','play','pausa','cierre','fin'].includes(s.st)||!MODOS[s.modo]||!ent(s.seg,0,60)||!ent(s.pos,0,54)||!ent(s.ron,0,1e5)||!Number.isFinite(s.falta)||!Number.isFinite(s.ts))return false;
+  if(s.v!==1||!ent(s.ep,1,1e6)||!ent(s.sq,0,1e9)||!(s.host===null||txt(s.host,16))||!(s.due===undefined||txt(s.due,16))||!['lobby','play','pausa','cierre','fin'].includes(s.st)||!MODOS[s.modo]||!ent(s.seg,0,60)||!ent(s.pos,0,54)||!ent(s.ron,0,1e5)||!Number.isFinite(s.falta)||!Number.isFinite(s.ts))return false;
   if(!Array.isArray(s.mazo)||!(s.mazo.length===0||(s.mazo.length===54&&new Set(s.mazo).size===54&&s.mazo.every(x=>ent(x,0,53))))||s.pos>s.mazo.length)return false;
   const J=Object.entries(s.j);if(J.length>60||!J.every(([k,p])=>/^[0-9a-f]{16}$/.test(k)&&txt(p.n,14)&&ent(p.c,1,CARTILLAS)&&ent(p.w,0,1e5)&&ent(p.o,0,1e6)))return false;
   if(!Array.isArray(s.hist)||s.hist.length>30||!s.hist.every(h=>ent(h.r,0,1e5)&&txt(h.n,200)&&txt(h.como,60)&&ent(h.k,0,54)))return false;
@@ -342,6 +344,7 @@ function atiende(o){
       const ids=Object.entries(S.j);if(ids.length>50){const v=ids.filter(([,q])=>!q.on&&!q.w)[0];if(v)delete S.j[v[0]]}
     }
     visto[id]=now();
+    if(id===S.due&&id!==yo&&S.host===yo){S.host=id;S.ep++;emitir();pinta();return} // volvió quien abrió la mesa: se le regresa el control
   }
   if(!p)return;
   if(o.t==='adios'){p.on=false;cambio=true}
@@ -399,7 +402,7 @@ setInterval(()=>{
     // Relevo: si el anfitrión desaparece, toma la mesa quien lleva más tiempo en ella.
     const f=Object.entries(S.j).filter(([k,p])=>p.on&&k!==S.host).sort((a,b)=>a[1].o-b[1].o).map(a=>a[0]),l=f.indexOf(yo);
     const base=S.host===null?1000:11000;
-    if(t-ultimoVivo>base+(l<0?f.length+1:l)*3500){ultimoVivo=t;tomar();aviso('El anfitrión se desconectó. Ahora usted lleva la mesa.')}
+    if(t-ultimoVivo>base+(l<0?f.length+1:l)*3500){ultimoVivo=t;tomar();aviso('El anfitrión se desconectó. Usted tira las cartas mientras vuelve.')}
   }
 },200);
 setInterval(saludo,3500);
@@ -465,7 +468,7 @@ function pinta(){
   const hn=S.j[S.host]?.n||'el anfitrión';
   let a='',b='';
   if(S.st==='lobby'){a='Elija su cartilla';b=anf?(solo?'Cuando esté listo, empiece.':'Comparta el PIN y empiece cuando estén todos.'):`Espere a que ${hn} empiece.`}
-  else if(act<0){a='¡Corre y se va!';b=anf&&!S.seg?'Cante la primera carta.':'Ya viene la primera carta…'}
+  else if(act<0){a='¡Corre y se va!';b=S.seg?'Ya viene la primera carta…':anf?'Usted tira las cartas.':`${hn} va a tirar la primera carta.`}
   else{a=CARDS[act][0];b=CARDS[act][1]}
   if(S.st==='pausa')b='Juego en pausa';if(S.st==='cierre')b='¡Alguien gritó lotería!';
   if(S.st==='play'&&S.pos===54)b='Se acabó la baraja. Última oportunidad para gritar.';
@@ -487,9 +490,10 @@ function pinta(){
   // botones
   $('grito').hidden=!juega;$('grito').disabled=!p||!p.en;$('grito').textContent=p&&!p.en&&juega?'Entra en la próxima ronda':'¡Lotería!';
   const op=(n,l,k,v)=>`<div class="op"><span>${n}</span><div>${l.map(([x,t])=>`<button data-${k}="${x}" aria-pressed="${x===v}">${t}</button>`).join('')}</div></div>`;
-  const rit=op('Ritmo de las cartas',RITMO,'seg',S.seg);
+  const rit=op('Tiro de las cartas',RITMO,'seg',S.seg);
   pon('ctl',!anf?'':S.st==='lobby'||S.st==='fin'?`<button class="b" data-a="empezar" style="flex-basis:100%;min-height:58px;font-size:19px">${S.ron?'Empezar otra ronda':'Empezar'}</button>`+op('Se gana con',Object.entries(MODOS).map(([k,v])=>[k,v[0]]),'modo',S.modo)+rit
-    :S.st==='cierre'?'':(!S.seg&&S.st==='play'&&S.pos<54?'<button class="b mini" data-a="cantar">Cantar carta</button>':'')+`<button class="b mini alt" data-a="pausa">${S.st==='pausa'?'Continuar':'Pausar'}</button><button class="b mini alt" data-a="terminar">Terminar ronda</button>`+rit);
+    :S.st==='cierre'?'':`<button class="b mini alt" data-a="pausa">${S.st==='pausa'?'Continuar':'Pausar'}</button><button class="b mini alt" data-a="terminar">Terminar ronda</button>`+rit);
+  pon('tiro',anf&&!S.seg&&S.st==='play'&&S.pos<54?`<button class="b" data-a="cantar">${S.pos?'Tirar siguiente carta':'Tirar primera carta'}</button>`:'');
   // marcador
   pon('gente',Object.entries(S.j).filter(([,q])=>q.on||q.w).sort((x,y)=>y[1].w-x[1].w||x[1].o-y[1].o).map(([k,q])=>`<li class="${q.on?'':'off'}"><div><b>${esc(q.n)}</b>${k===yo?' (usted)':''}<small>${[k===S.host?'Anfitrión':'',q.on?'Cartilla '+q.c:'Desconectado',juega&&q.on&&!q.en?'espera la próxima ronda':''].filter(Boolean).join(', ')}</small></div><em>${q.w}</em></li>`).join(''));
   $('hron').hidden=!S.hist.length;pon('rondas',S.hist.map(h=>`<li><b>Ronda ${h.r}: ${esc(h.n)}</b>, ${esc(h.como)} con ${h.k} cartas</li>`).join(''));
@@ -518,10 +522,12 @@ $('grid').onclick=e=>{const b=e.target.closest('.cel');if(!b||!S)return;const p=
   ls.set('marcas',{pin,r:S.ron,c:p.c,m:marcas});pintaMarcas()};
 $('grito').onclick=()=>{if(!S)return;if(!jugada(marcas,S.modo)){aviso('Todavía no completa: '+MODOS[S.modo][1]+'.');return}manda({t:'grito',r:S.ron,m:marcas})};
 $('elige').onclick=e=>{const b=e.target.closest('button');if(b)manda({t:'cart',d:+b.dataset.c})};
+let ultTiro=0;
+$('tiro').onclick=e=>{if(!e.target.closest('button')||!soyAnf()||S.st!=='play'||now()-ultTiro<900)return;ultTiro=now();cantar()};
 $('ctl').onclick=e=>{const b=e.target.closest('button');if(!b||!soyAnf())return;const d=b.dataset;
   if(d.modo&&MODOS[d.modo])S.modo=d.modo;
   if(d.seg!==undefined){S.seg=+d.seg;sigue=now()+S.seg*1000}
-  if(d.a==='empezar'){empezar();return}if(d.a==='cantar'){cantar();return}
+  if(d.a==='empezar'){empezar();return}
   if(d.a==='pausa'){if(S.st==='pausa'){S.st='play';sigue=now()+2000}else S.st='pausa'}
   if(d.a==='terminar'){if(d.ok){S.gan=[];cerrar();return}b.dataset.ok=1;b.textContent='¿Terminar sin ganador?';return}
   emitir();pinta()};
