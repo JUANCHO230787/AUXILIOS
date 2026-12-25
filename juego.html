@@ -247,8 +247,8 @@ const art=i=>drawn[i]||(drawn[i]=`<svg viewBox="0 0 80 84" aria-hidden="true" pr
 
 
 // ---------- Configuración ----------
-// Servidores públicos de mensajes (MQTT). Se usan los dos a la vez: si uno falla, la mesa sigue con el otro.
-const SERVIDORES=window.LOTERIA_SERVIDORES||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+// Servidores públicos de mensajes (MQTT). Se usan todos a la vez: si uno falla, la mesa sigue con los demás.
+const SERVIDORES=window.LOTERIA_SERVIDORES||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt','wss://public:public@public.cloud.shiftr.io:443','wss://test.mosquitto.org:8081/mqtt'];
 const RAIZ='loteria-corre-y-se-va/v1/', MAX=10, CARTILLAS=60;
 const MODOS={trad:['Tradicional','línea, diagonal, esquinas o cuadrito'],linea:['Línea','horizontal o vertical'],esq:['4 esquinas','las cuatro esquinas'],llena:['Tabla llena','las 16 cartas']};
 const RITMO=[[4,'Rápido'],[6,'Normal'],[9,'Lento'],[0,'Manual']];
@@ -434,7 +434,7 @@ async function entrar(){
   if(!pideNombre())return;pin=$('pin').value.replace(/\D/g,'');if(pin.length!==4){hmsg('El PIN son 4 números.');$('pin').focus();return}
   solo=false;ocupado(true,'Buscando la mesa '+pin+'…');S=null;entro=0;const R=red=conectar(pin);
   if(!await espera(()=>R.ok(),12000)){R.fin();red=null;ocupado(false);hmsg('No se pudo conectar. Revise su internet e intente de nuevo.');return}
-  let hay=await espera(()=>S,5000);
+  let hay=await espera(()=>S,9000);
   if(!hay){const g=ls.get('mesa');if(g&&g.pin===pin&&sano(g.S)&&now()-g.t<864e5){S=g.S;hay=true}}
   if(!hay){R.fin();red=null;ocupado(false);hmsg('No hay ninguna mesa abierta con el PIN '+pin+'.');return}
   const mia=S.host===yo;abreMesa();if(mia)tomar();else saludo();pinta();
